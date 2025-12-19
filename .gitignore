@@ -1,2 +1,13 @@
+# Zig
 .zig-cache/
 zig-out/
+
+# Node
+node_modules/
+
+# Symlink created by postinstall (not the prebuilt binaries)
+bin/relative-pathing
+bin/relative-pathing.exe
+
+# OS
+.DS_Store

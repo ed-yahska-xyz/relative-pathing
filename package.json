@@ -1,0 +1,43 @@
+{
+  "name": "relative-pathing",
+  "version": "0.1.0",
+  "description": "Rewrite relative paths in HTML/CSS files during build",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "bin": {
+    "relative-pathing": "./bin/relative-pathing"
+  },
+  "scripts": {
+    "postinstall": "node scripts/postinstall.js",
+    "build": "zig build -Doptimize=ReleaseFast",
+    "test": "zig build test"
+  },
+  "keywords": [
+    "path",
+    "rewrite",
+    "html",
+    "css",
+    "build",
+    "assets",
+    "bun",
+    "zig"
+  ],
+  "author": "",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": ""
+  },
+  "engines": {
+    "node": ">=16.0.0"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "bin/",
+    "scripts/",
+    "build.zig",
+    "build.zig.zon",
+    "src/"
+  ]
+}
