@@ -1,0 +1,9 @@
+{
+  "base": "/assets",
+  "rewrite": [
+    { "fromPrefix": "./", "toPrefix": "/assets/" },
+    { "fromPrefix": "../", "toPrefix": "/assets/" }
+  ],
+  "html": { "attrs": ["src", "href"] },
+  "css": { "rewriteUrl": true }
+}
