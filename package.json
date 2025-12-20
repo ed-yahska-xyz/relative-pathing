@@ -1,6 +1,6 @@
 {
   "name": "relative-pathing",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Rewrite relative paths in HTML/CSS files during build",
   "main": "index.js",
   "types": "index.d.ts",
@@ -10,6 +10,7 @@
   "scripts": {
     "postinstall": "node scripts/postinstall.js",
     "build": "zig build -Doptimize=ReleaseFast",
+    "build:all": "zig build build-all",
     "test": "zig build test"
   },
   "keywords": [

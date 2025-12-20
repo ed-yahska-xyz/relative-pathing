@@ -19,6 +19,77 @@ pub fn rewritePath(path: []const u8, rules: []const RewriteRule, allocator: Allo
     return null;
 }
 
+/// Generic content transformer that rewrites paths inside pattern(...) constructs
+/// e.g., patterns = ["url(", "fetch("] will match url("./foo") and fetch("./bar")
+pub fn transformWithPatterns(
+    content: []const u8,
+    patterns: []const []const u8,
+    rules: []const RewriteRule,
+    allocator: Allocator,
+) ![]u8 {
+    var result = std.ArrayList(u8).init(allocator);
+    errdefer result.deinit();
+
+    var i: usize = 0;
+    while (i < content.len) {
+        var matched = false;
+
+        for (patterns) |pattern| {
+            if (i + pattern.len <= content.len and
+                std.mem.eql(u8, content[i .. i + pattern.len], pattern))
+            {
+                // Write the pattern (e.g., "url(" or "fetch(")
+                try result.appendSlice(pattern);
+                i += pattern.len;
+
+                // Skip whitespace
+                while (i < content.len and (content[i] == ' ' or content[i] == '\t')) {
+                    try result.append(content[i]);
+                    i += 1;
+                }
+
+                // Check for quote
+                var quote: ?u8 = null;
+                if (i < content.len and (content[i] == '"' or content[i] == '\'')) {
+                    quote = content[i];
+                    try result.append(content[i]);
+                    i += 1;
+                }
+
+                // Find the end of the path (either quote or closing paren)
+                const start = i;
+                while (i < content.len) {
+                    if (quote) |q| {
+                        if (content[i] == q) break;
+                    } else {
+                        if (content[i] == ')' or content[i] == ' ' or content[i] == '\t') break;
+                    }
+                    i += 1;
+                }
+                const path_value = content[start..i];
+
+                // Try to rewrite the path
+                if (try rewritePath(path_value, rules, allocator)) |rewritten| {
+                    defer allocator.free(rewritten);
+                    try result.appendSlice(rewritten);
+                } else {
+                    try result.appendSlice(path_value);
+                }
+
+                matched = true;
+                break;
+            }
+        }
+
+        if (!matched) {
+            try result.append(content[i]);
+            i += 1;
+        }
+    }
+
+    return result.toOwnedSlice();
+}
+
 /// Transforms HTML content by rewriting paths in specified attributes (src, href, etc.)
 pub fn transformHTML(content: []const u8, config: Config, allocator: Allocator) ![]u8 {
     var result = std.ArrayList(u8).init(allocator);
@@ -72,60 +143,19 @@ pub fn transformHTML(content: []const u8, config: Config, allocator: Allocator) 
 /// Transforms CSS content by rewriting paths in url(...) declarations
 pub fn transformCSS(content: []const u8, config: Config, allocator: Allocator) ![]u8 {
     if (!config.css.rewriteUrl) {
-        const copy = try allocator.dupe(u8, content);
-        return copy;
+        return allocator.dupe(u8, content);
     }
+    const patterns = [_][]const u8{"url("};
+    return transformWithPatterns(content, &patterns, config.rewrite, allocator);
+}
 
-    var result = std.ArrayList(u8).init(allocator);
-    errdefer result.deinit();
-
-    var i: usize = 0;
-    while (i < content.len) {
-        // Look for url(
-        if (i + 4 <= content.len and std.mem.eql(u8, content[i .. i + 4], "url(")) {
-            try result.appendSlice("url(");
-            i += 4;
-
-            // Skip whitespace
-            while (i < content.len and (content[i] == ' ' or content[i] == '\t')) {
-                try result.append(content[i]);
-                i += 1;
-            }
-
-            // Check for quote
-            var quote: ?u8 = null;
-            if (i < content.len and (content[i] == '"' or content[i] == '\'')) {
-                quote = content[i];
-                try result.append(content[i]);
-                i += 1;
-            }
-
-            // Find the end of the URL (either quote or closing paren)
-            const start = i;
-            while (i < content.len) {
-                if (quote) |q| {
-                    if (content[i] == q) break;
-                } else {
-                    if (content[i] == ')' or content[i] == ' ' or content[i] == '\t') break;
-                }
-                i += 1;
-            }
-            const url_value = content[start..i];
-
-            // Try to rewrite the URL
-            if (try rewritePath(url_value, config.rewrite, allocator)) |rewritten| {
-                defer allocator.free(rewritten);
-                try result.appendSlice(rewritten);
-            } else {
-                try result.appendSlice(url_value);
-            }
-        } else {
-            try result.append(content[i]);
-            i += 1;
-        }
+/// Transforms JS content by rewriting paths in fetch(...) calls
+pub fn transformJS(content: []const u8, config: Config, allocator: Allocator) ![]u8 {
+    if (!config.js.rewriteUrl) {
+        return allocator.dupe(u8, content);
     }
-
-    return result.toOwnedSlice();
+    const patterns = [_][]const u8{"fetch("};
+    return transformWithPatterns(content, &patterns, config.rewrite, allocator);
 }
 
 // ============ Tests ============
@@ -189,6 +219,7 @@ test "transformHTML rewrites src attribute" {
         },
         .html = .{ .attrs = &[_][]const u8{ "src", "href" } },
         .css = .{ .rewriteUrl = true },
+        .js = .{ .rewriteUrl = true },
     };
 
     const html = "<img src=\"./images/logo.png\">";
@@ -210,6 +241,7 @@ test "transformHTML rewrites href attribute" {
         },
         .html = .{ .attrs = &[_][]const u8{ "src", "href" } },
         .css = .{ .rewriteUrl = true },
+        .js = .{ .rewriteUrl = true },
     };
 
     const html = "<a href=\"./page.html\">Link</a>";
@@ -231,6 +263,7 @@ test "transformHTML preserves absolute paths" {
         },
         .html = .{ .attrs = &[_][]const u8{ "src", "href" } },
         .css = .{ .rewriteUrl = true },
+        .js = .{ .rewriteUrl = true },
     };
 
     const html = "<img src=\"/absolute/path.png\">";
@@ -252,6 +285,7 @@ test "transformCSS rewrites url()" {
         },
         .html = .{ .attrs = &[_][]const u8{} },
         .css = .{ .rewriteUrl = true },
+        .js = .{ .rewriteUrl = true },
     };
 
     const css = "background: url(\"./images/bg.png\");";
@@ -273,6 +307,7 @@ test "transformCSS with unquoted url" {
         },
         .html = .{ .attrs = &[_][]const u8{} },
         .css = .{ .rewriteUrl = true },
+        .js = .{ .rewriteUrl = true },
     };
 
     const css = "background: url(./images/bg.png);";
@@ -294,6 +329,7 @@ test "transformCSS respects rewriteUrl flag" {
         },
         .html = .{ .attrs = &[_][]const u8{} },
         .css = .{ .rewriteUrl = false },
+        .js = .{ .rewriteUrl = true },
     };
 
     const css = "background: url(\"./images/bg.png\");";

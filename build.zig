@@ -127,4 +127,57 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&run_lib_unit_tests.step);
     test_step.dependOn(&run_exe_unit_tests.step);
     test_step.dependOn(&run_walker_unit_tests.step);
+
+    // Cross-compilation targets for release builds
+    const targets = [_]struct {
+        cpu_arch: std.Target.Cpu.Arch,
+        os_tag: std.Target.Os.Tag,
+        name: []const u8,
+    }{
+        .{ .cpu_arch = .aarch64, .os_tag = .macos, .name = "darwin-arm64" },
+        .{ .cpu_arch = .x86_64, .os_tag = .macos, .name = "darwin-x64" },
+        .{ .cpu_arch = .aarch64, .os_tag = .linux, .name = "linux-arm64" },
+        .{ .cpu_arch = .x86_64, .os_tag = .linux, .name = "linux-x64" },
+        .{ .cpu_arch = .x86_64, .os_tag = .windows, .name = "win32-x64" },
+    };
+
+    const build_all_step = b.step("build-all", "Build for all platforms");
+
+    for (targets) |t| {
+        const resolved = b.resolveTargetQuery(.{
+            .cpu_arch = t.cpu_arch,
+            .os_tag = t.os_tag,
+        });
+
+        // Create lib module for this target
+        const cross_lib_mod = b.createModule(.{
+            .root_source_file = b.path("src/root.zig"),
+            .target = resolved,
+            .optimize = .ReleaseFast,
+        });
+
+        // Create exe module for this target
+        const cross_exe_mod = b.createModule(.{
+            .root_source_file = b.path("src/main.zig"),
+            .target = resolved,
+            .optimize = .ReleaseFast,
+        });
+        cross_exe_mod.addImport("relative-pathing_lib", cross_lib_mod);
+
+        const cross_exe = b.addExecutable(.{
+            .name = "relative-pathing",
+            .root_module = cross_exe_mod,
+        });
+
+        // Install to bin/ directory with platform-specific name
+        const install = b.addInstallArtifact(cross_exe, .{
+            .dest_dir = .{ .override = .{ .custom = "../bin" } },
+            .dest_sub_path = b.fmt("relative-pathing-{s}{s}", .{
+                t.name,
+                if (t.os_tag == .windows) ".exe" else "",
+            }),
+        });
+
+        build_all_step.dependOn(&install.step);
+    }
 }

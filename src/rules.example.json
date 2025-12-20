@@ -5,5 +5,6 @@
     { "fromPrefix": "../", "toPrefix": "/assets/" }
   ],
   "html": { "attrs": ["src", "href"] },
-  "css": { "rewriteUrl": true }
+  "css": { "rewriteUrl": true },
+  "js": { "rewriteUrl": true }
 }

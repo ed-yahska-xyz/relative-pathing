@@ -7,6 +7,7 @@ const Config = config_reader.Config;
 pub const FileType = enum {
     html,
     css,
+    js,
     binary,
     unknown,
 };
@@ -18,6 +19,9 @@ pub fn getFileType(filename: []const u8) FileType {
     }
     if (std.mem.endsWith(u8, filename, ".css")) {
         return .css;
+    }
+    if (std.mem.endsWith(u8, filename, ".js") or std.mem.endsWith(u8, filename, ".ts")) {
+        return .js;
     }
     // Common binary extensions
     if (std.mem.endsWith(u8, filename, ".png") or
@@ -68,6 +72,13 @@ pub fn transformFile(
             const transformed = try path_parser.transformCSS(content, config, allocator);
             defer allocator.free(transformed);
 
+            try writeFileWithDirs(out_dir, sub_path, transformed);
+        },
+        .js => {
+            const content = try in_dir.readFileAlloc(allocator, sub_path, 10 * 1024 * 1024);
+            defer allocator.free(content);
+            const transformed = try path_parser.transformJS(content, config, allocator);
+            defer allocator.free(transformed);
             try writeFileWithDirs(out_dir, sub_path, transformed);
         },
         .binary, .unknown => {
@@ -157,7 +168,7 @@ test "getFileType returns correct types" {
     try std.testing.expectEqual(FileType.css, getFileType("styles.css"));
     try std.testing.expectEqual(FileType.binary, getFileType("image.png"));
     try std.testing.expectEqual(FileType.binary, getFileType("photo.jpg"));
-    try std.testing.expectEqual(FileType.unknown, getFileType("script.js"));
+    try std.testing.expectEqual(FileType.js, getFileType("script.js"));
     try std.testing.expectEqual(FileType.unknown, getFileType("data.json"));
 }
 
@@ -208,6 +219,7 @@ test "walkAndTransform integration test" {
         },
         .html = .{ .attrs = &[_][]const u8{ "src", "href" } },
         .css = .{ .rewriteUrl = true },
+        .js = .{ .rewriteUrl = true },
     };
 
     // Get the path to input/output as strings

@@ -6,9 +6,11 @@ pub const HTMLConfig = struct { attrs: []const []const u8 };
 
 pub const CSSConfig = struct { rewriteUrl: bool };
 
+pub const JSConfig = struct { rewriteUrl: bool };
+
 pub const RewriteRule = struct { fromPrefix: []const u8, toPrefix: []const u8 };
 
-pub const Config = struct { base: []const u8, rewrite: []const RewriteRule, html: HTMLConfig, css: CSSConfig };
+pub const Config = struct { base: []const u8, rewrite: []const RewriteRule, html: HTMLConfig, css: CSSConfig, js: JSConfig };
 
 pub fn readConfig(allocator: Allocator, path: []const u8) !std.json.Parsed(Config) {
     const max_bytes = 1024 * 1024;
