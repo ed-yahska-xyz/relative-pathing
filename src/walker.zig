@@ -83,7 +83,7 @@ pub fn transformFile(
         },
         .binary, .unknown => {
             // Copy file as-is
-            try copyFileWithDirs(in_dir, out_dir, sub_path);
+            //try copyFileWithDirs(in_dir, out_dir, sub_path);
         },
     }
 }
